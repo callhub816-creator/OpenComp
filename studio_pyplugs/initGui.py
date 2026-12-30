@@ -1,4 +1,4 @@
-# Studio Compositor - TD-Friendly GUI Entry Point
+# OpenComp - TD-Friendly GUI Entry Point
 # All logic lives in Plugins/PyPlugs/studio_td/ for easy TD maintenance.
 
 import NatronGui
@@ -278,7 +278,7 @@ def studioShowGuide():
     """Show quick artist hotkey & stereo workflow cheat sheet."""
     from qtpy import QtWidgets
     msg = (
-        "<b>Studio Compositor — Quick Artist Guide</b><br><br>"
+        "<b>OpenComp — Quick Artist Guide</b><br><br>"
         "<b>Node Hotkeys:</b><br>"
         "F2 : Quick Node Search (clean names)<br>"
         "M : Merge2 (2-input) | G : Grade | C : ColorCorrect | Shift+C : Constant<br>"
@@ -291,7 +291,7 @@ def studioShowGuide():
         "<b>Stereo Workflow:</b><br>"
         "; : Toggle Left / Right View | Studio/Stereo/New Stereo Comp Template"
     )
-    QtWidgets.QMessageBox.information(None, "Studio Compositor — Artist Guide", msg)
+    QtWidgets.QMessageBox.information(None, "OpenComp — Artist Guide", msg)
 
 
 _NO_MOD = QtCore.Qt.KeyboardModifier.NoModifier
@@ -370,4 +370,4 @@ for _menu_path, _fn_name, _key, _mod in _STUDIO_COMMANDS:
         NatronGui.natron.addMenuCommand(_menu_path, _fn_name, _key, _mod)
 
 QtCore.QTimer.singleShot(1500, start_branding_guard)
-print("Info: Studio Compositor TD-modular GUI loaded.")
+print("Info: OpenComp TD-modular GUI loaded.")
