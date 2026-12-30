@@ -1,7 +1,7 @@
-# Studio Compositor - TD Configuration
+# OpenComp - TD Configuration
 # Edit this file to customize branding, default FPS, and pipeline paths.
 
-APP_BRAND_NAME = "Studio Compositor"
+APP_BRAND_NAME = "OpenComp"
 DEFAULT_FPS = 24.0
 DISABLE_UPDATE_CHECKS = True
 
