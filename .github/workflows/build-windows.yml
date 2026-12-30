@@ -37,6 +37,10 @@ env:
   BUILD_ARENA: "0"
   BUILD_GMIC: "0"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-windows-ucrt64:
     name: Windows x64 (MSYS2 UCRT64)
@@ -192,7 +196,7 @@ jobs:
           title OpenComp Launcher
           set "NATRON_PLUGIN_PATH=%~dp0Plugins\PyPlugs"
           cd /d "%~dp0bin"
-          "Natron.exe" --setting checkForUpdates=false %*
+          "OpenComp.exe" --setting checkForUpdates=false %*
           EOF
 
           (cd dist && zip -9 -q -r ../OpenComp-Windows-x64-portable.zip .)
