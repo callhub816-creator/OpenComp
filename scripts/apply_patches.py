@@ -11,9 +11,12 @@ import sys
 
 PATCHES: list[tuple[str, str, str, str]] = [
     # --- Phase 1: Deep White-Label Rebrand (OpenComp) ---
+    # Keep NATRON_ORGANIZATION_DOMAIN_{TOPLEVEL,SUB} as fr/inria so built-in plugin IDs
+    # (fr.inria.built-in.Roto, RotoPaint, Read, Write, Dot, Tracker, ...) stay 100%
+    # compatible with all PyPlugs, initGui.py hotkeys, and OpenFX hosts.
     (
         "Global/Macros.h",
-        "Rebrand application identity, org, URLs, and extensions to OpenComp",
+        "Rebrand application identity and org to OpenComp (keep plugin ID domain)",
         """#define NATRON_APPLICATION_DESCRIPTION "Open-source, cross-platform, nodal video compositing software."
 #define NATRON_COPYRIGHT "(C) 2018-2027 The Natron developers. (C) 2013-2018 INRIA and Alexandre Gauthier-Foichat."
 #define NATRON_ORGANIZATION_NAME "INRIA"
@@ -24,8 +27,8 @@ PATCHES: list[tuple[str, str, str, str]] = [
         """#define NATRON_APPLICATION_DESCRIPTION "OpenComp — Lightweight nodal VFX & stereo compositing software."
 #define NATRON_COPYRIGHT "(C) 2026 OpenComp. Based on Natron (GPL-2.0+)."
 #define NATRON_ORGANIZATION_NAME "OpenComp"
-#define NATRON_ORGANIZATION_DOMAIN_TOPLEVEL "org"
-#define NATRON_ORGANIZATION_DOMAIN_SUB "opencomp"
+#define NATRON_ORGANIZATION_DOMAIN_TOPLEVEL "fr"
+#define NATRON_ORGANIZATION_DOMAIN_SUB "inria"
 #define NATRON_ORGANIZATION_DOMAIN NATRON_ORGANIZATION_DOMAIN_SUB "." NATRON_ORGANIZATION_DOMAIN_TOPLEVEL
 #define NATRON_APPLICATION_NAME "OpenComp" """,
     ),
