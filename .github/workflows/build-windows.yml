@@ -64,6 +64,24 @@ jobs:
           fetch-depth: 1
           path: natron-src
 
+      - name: Checkout openfx-misc with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: NatronGitHub/openfx-misc
+          ref: master
+          submodules: recursive
+          fetch-depth: 1
+          path: openfx-misc-src
+
+      - name: Checkout openfx-io with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: NatronGitHub/openfx-io
+          ref: master
+          submodules: recursive
+          fetch-depth: 1
+          path: openfx-io-src
+
       - name: Setup MSYS2 UCRT64
         uses: msys2/setup-msys2@v2
         with:
@@ -87,6 +105,13 @@ jobs:
             mingw-w64-ucrt-x86_64-clang
             mingw-w64-ucrt-x86_64-llvm-tools
             mingw-w64-ucrt-x86_64-ntldd
+            mingw-w64-ucrt-x86_64-openimageio
+            mingw-w64-ucrt-x86_64-opencolorio
+            mingw-w64-ucrt-x86_64-openexr
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-libraw
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-lcms2
 
       - name: Install Qt & PySide packages
         run: |
@@ -133,6 +158,45 @@ jobs:
       - name: Build OpenComp
         run: |
           cmake --build build --parallel "$(nproc)"
+
+      - name: Build openfx-misc (Misc, CImg, Shadertoy — includes RotoPlugin)
+        run: |
+          CXX_STD=17
+          if [ "${{ inputs.qt_version || '5' }}" = "6" ]; then
+            CXX_STD=20
+          fi
+          STAGE_DIR="$(cygpath -m "${PWD}/ofx-stage")"
+          cmake -S openfx-misc-src -B build-misc -G Ninja \
+            -DCMAKE_BUILD_TYPE="${{ inputs.build_type || 'Release' }}" \
+            -DOFX_CXX_STANDARD="${CXX_STD}" \
+            -DOFX_USE_OPENMP=ON \
+            -DUSE_OSMESA=OFF \
+            -DFFT=pow2 \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_FLAGS="-Wa,-mbig-obj" \
+            -DCMAKE_INSTALL_PREFIX="${STAGE_DIR}" \
+            -DPLUGIN_INSTALLDIR="OFX/Plugins"
+          cmake --build build-misc --parallel "$(nproc)"
+          cmake --install build-misc
+
+      - name: Build openfx-io (EXR, PNG, TIFF, DPX, FFmpeg, OCIO, OIIO, LibRaw)
+        run: |
+          CXX_STD=17
+          if [ "${{ inputs.qt_version || '5' }}" = "6" ]; then
+            CXX_STD=20
+          fi
+          STAGE_DIR="$(cygpath -m "${PWD}/ofx-stage")"
+          cmake -S openfx-io-src -B build-io -G Ninja \
+            -DCMAKE_BUILD_TYPE="${{ inputs.build_type || 'Release' }}" \
+            -DOFX_CXX_STANDARD="${CXX_STD}" \
+            -DOFX_IO_REQUIRE_ALL=OFF \
+            -DOFX_IO_WITH_SEEXPR=OFF \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_FLAGS="-Wa,-mbig-obj" \
+            -DCMAKE_INSTALL_PREFIX="${STAGE_DIR}" \
+            -DPLUGIN_INSTALLDIR="OFX/Plugins"
+          cmake --build build-io --parallel "$(nproc)"
+          cmake --install build-io
 
       - name: Install portable tree & bundle runtime
         run: |
@@ -185,6 +249,16 @@ jobs:
             fi
           done
 
+          # Bundle compiled core OFX plugins (IO, Misc, CImg, Shadertoy — no Arena/GMIC)
+          mkdir -p dist/Plugins/OFX/Natron
+          if [ -d "ofx-stage/OFX/Plugins" ]; then
+            cp -a ofx-stage/OFX/Plugins/. dist/Plugins/OFX/Natron/
+            find dist/Plugins/OFX/Natron -type f -name "*.ofx" | while read -r ofxbin; do
+              echo "Bundling DLL deps for: $ofxbin"
+              copy_deps "$ofxbin"
+            done
+          fi
+
           # Bundle custom Studio TD modules & Stereo PyPlugs
           if [ -d "opencomp/studio_pyplugs" ]; then
             cp -a opencomp/studio_pyplugs/. dist/Plugins/PyPlugs/
@@ -196,7 +270,8 @@ jobs:
           title OpenComp Launcher
           set "NATRON_PLUGIN_PATH=%~dp0Plugins\PyPlugs"
           cd /d "%~dp0bin"
-          "OpenComp.exe" --setting checkForUpdates=false %*
+          "OpenComp.exe" --setting checkForUpdates=False %*
+          if errorlevel 1 pause
           EOF
 
           (cd dist && zip -9 -q -r ../OpenComp-Windows-x64-portable.zip .)
