@@ -10,6 +10,69 @@ import sys
 
 
 PATCHES: list[tuple[str, str, str, str]] = [
+    # --- Phase 1: Deep White-Label Rebrand (OpenComp) ---
+    (
+        "Global/Macros.h",
+        "Rebrand application identity, org, URLs, and extensions to OpenComp",
+        """#define NATRON_APPLICATION_DESCRIPTION "Open-source, cross-platform, nodal video compositing software."
+#define NATRON_COPYRIGHT "(C) 2018-2027 The Natron developers. (C) 2013-2018 INRIA and Alexandre Gauthier-Foichat."
+#define NATRON_ORGANIZATION_NAME "INRIA"
+#define NATRON_ORGANIZATION_DOMAIN_TOPLEVEL "fr"
+#define NATRON_ORGANIZATION_DOMAIN_SUB "inria"
+#define NATRON_ORGANIZATION_DOMAIN NATRON_ORGANIZATION_DOMAIN_SUB "." NATRON_ORGANIZATION_DOMAIN_TOPLEVEL
+#define NATRON_APPLICATION_NAME "Natron" """,
+        """#define NATRON_APPLICATION_DESCRIPTION "OpenComp — Lightweight nodal VFX & stereo compositing software."
+#define NATRON_COPYRIGHT "(C) 2026 OpenComp. Based on Natron (GPL-2.0+)."
+#define NATRON_ORGANIZATION_NAME "OpenComp"
+#define NATRON_ORGANIZATION_DOMAIN_TOPLEVEL "org"
+#define NATRON_ORGANIZATION_DOMAIN_SUB "opencomp"
+#define NATRON_ORGANIZATION_DOMAIN NATRON_ORGANIZATION_DOMAIN_SUB "." NATRON_ORGANIZATION_DOMAIN_TOPLEVEL
+#define NATRON_APPLICATION_NAME "OpenComp" """,
+    ),
+    (
+        "Global/Macros.h",
+        "Rebrand project/cache/mime extensions to OpenComp (.opc / .occ)",
+        """#define NATRON_PROJECT_FILE_EXT "ntp"
+// The extension of Python scripts, PyPlugs and projects saved as a Python script (eProjectFileFormatPython):
+// Project::isProjectFile() tells a Python project from the others by its content.
+#define NATRON_PYTHON_FILE_EXT "py"
+#define NATRON_PROJECT_FILE_MIME_TYPE "application/vnd.natron.project"
+#define NATRON_PROJECT_UNTITLED "Untitled." NATRON_PROJECT_FILE_EXT
+#define NATRON_CACHE_FILE_EXT "ntc"
+#define NATRON_LAYOUT_FILE_EXT "nl"
+#define NATRON_LAYOUT_FILE_MIME_TYPE "application/vnd.natron.layout"
+#define NATRON_PRESETS_FILE_EXT "nps"
+#define NATRON_PRESETS_FILE_MIME_TYPE "application/vnd.natron.nodepresets" """,
+        """#define NATRON_PROJECT_FILE_EXT "opc"
+// The extension of Python scripts, PyPlugs and projects saved as a Python script (eProjectFileFormatPython):
+// Project::isProjectFile() tells a Python project from the others by its content.
+#define NATRON_PYTHON_FILE_EXT "py"
+#define NATRON_PROJECT_FILE_MIME_TYPE "application/vnd.opencomp.project"
+#define NATRON_PROJECT_UNTITLED "Untitled." NATRON_PROJECT_FILE_EXT
+#define NATRON_CACHE_FILE_EXT "occ"
+#define NATRON_LAYOUT_FILE_EXT "nl"
+#define NATRON_LAYOUT_FILE_MIME_TYPE "application/vnd.opencomp.layout"
+#define NATRON_PRESETS_FILE_EXT "nps"
+#define NATRON_PRESETS_FILE_MIME_TYPE "application/vnd.opencomp.nodepresets" """,
+    ),
+    (
+        "App/CMakeLists.txt",
+        "Output GUI executable as OpenComp.exe",
+        """add_executable(Natron ${Natron_SOURCES})
+natron_set_main_thread_stack_size(Natron)""",
+        """add_executable(Natron ${Natron_SOURCES})
+set_target_properties(Natron PROPERTIES OUTPUT_NAME "OpenComp")
+natron_set_main_thread_stack_size(Natron)""",
+    ),
+    (
+        "Renderer/CMakeLists.txt",
+        "Output CLI renderer executable as OpenCompRenderer.exe",
+        """add_executable(NatronRenderer ${NatronRenderer_SOURCES})
+natron_set_main_thread_stack_size(NatronRenderer)""",
+        """add_executable(NatronRenderer ${NatronRenderer_SOURCES})
+set_target_properties(NatronRenderer PROPERTIES OUTPUT_NAME "OpenCompRenderer")
+natron_set_main_thread_stack_size(NatronRenderer)""",
+    ),
     # --- Phase 2: Lightweight Core Build (skip Arena & GMIC by default) ---
     (
         "tools/jenkins/build-plugins.sh",
@@ -53,14 +116,12 @@ fi
     (
         "tools/jenkins/build-Windows-installer.sh",
         "Guard poppler-data copy behind BUILD_ARENA=1",
-        """# poppler-data, for Arena's ReadPDF, which only GPL builds have (parts of poppler-data are GPL)
-if [ "$NATRON_LICENSE" = "GPL" ]; then
-    cp -a "$SDK_HOME/share/poppler" "$location/Resources/"
-fi""",
-        """# poppler-data, for Arena's ReadPDF, which only GPL builds with Arena enabled need (parts of poppler-data are GPL)
-if [ "$NATRON_LICENSE" = "GPL" ] && [ "${BUILD_ARENA:-0}" = "1" ]; then
-    cp -a "$SDK_HOME/share/poppler" "$location/Resources/"
-fi""",
+        """# poppler-data, for Arena's ReadPDF, which only GPL builds have (poppler-data's cidToUnicode,
+# nameToUnicode and unicodeMap are GPL-2.0 or GPL-3.0, its COPYING; its cMap is Adobe's)
+if [ "$NATRON_LICENSE" = "GPL" ]; then""",
+        """# poppler-data, for Arena's ReadPDF, which only GPL builds with Arena enabled need (poppler-data's cidToUnicode,
+# nameToUnicode and unicodeMap are GPL-2.0 or GPL-3.0, its COPYING; its cMap is Adobe's)
+if [ "$NATRON_LICENSE" = "GPL" ] && [ "${BUILD_ARENA:-0}" = "1" ]; then""",
     ),
     (
         "tools/jenkins/check-plugin-bundles.sh",
@@ -187,8 +248,7 @@ for b in $BUNDLES; do""",
     (
         "Engine/Settings.cpp",
         "Nuke-parity default node category palette",
-        """    // Appearance/Node Graph
-    _defaultNodeColor->setDefaultValue(0.7, 0);
+        """    _defaultNodeColor->setDefaultValue(0.7, 0);
     _defaultNodeColor->setDefaultValue(0.7, 1);
     _defaultNodeColor->setDefaultValue(0.7, 2);
     _defaultBackdropColor->setDefaultValue(0.45, 0);
@@ -233,7 +293,7 @@ for b in $BUNDLES; do""",
     _defaultDeepGroupColor->setDefaultValue(0., 0);
     _defaultDeepGroupColor->setDefaultValue(0., 1);
     _defaultDeepGroupColor->setDefaultValue(0.38, 2);""",
-        """    // Appearance/Node Graph (Nuke-parity category palette)
+        """    // OpenComp: Nuke-parity default node category palette
     _defaultNodeColor->setDefaultValue(0.7, 0);
     _defaultNodeColor->setDefaultValue(0.7, 1);
     _defaultNodeColor->setDefaultValue(0.7, 2);
