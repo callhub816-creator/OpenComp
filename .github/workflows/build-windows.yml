@@ -1,0 +1,205 @@
+name: Build OpenComp Windows Portable
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "CMake build type"
+        required: false
+        default: "Release"
+        type: choice
+        options:
+          - Release
+          - RelWithDebInfo
+      qt_version:
+        description: "Qt major version (5 recommended)"
+        required: false
+        default: "5"
+        type: choice
+        options:
+          - "5"
+          - "6"
+      upstream_ref:
+        description: "Upstream NatronGitHub/Natron branch/tag"
+        required: false
+        default: "RB-2.6"
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/**"
+      - "studio_pyplugs/**"
+      - ".github/workflows/build-windows.yml"
+
+env:
+  OCIO_CONFIG_VERSION: "Natron-v2.6"
+  BUILD_ARENA: "0"
+  BUILD_GMIC: "0"
+
+jobs:
+  build-windows-ucrt64:
+    name: Windows x64 (MSYS2 UCRT64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout OpenComp overlay
+        uses: actions/checkout@v4
+        with:
+          path: opencomp
+
+      - name: Checkout upstream Natron with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: NatronGitHub/Natron
+          ref: ${{ inputs.upstream_ref || 'RB-2.6' }}
+          submodules: recursive
+          fetch-depth: 1
+          path: natron-src
+
+      - name: Setup MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            unzip
+            zip
+            mingw-w64-ucrt-x86_64-cc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-wget
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-fontconfig
+            mingw-w64-ucrt-x86_64-expat
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-qtpy
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-llvm-tools
+            mingw-w64-ucrt-x86_64-ntldd
+
+      - name: Install Qt & PySide packages
+        run: |
+          if [ "${{ inputs.qt_version || '5' }}" = "6" ]; then
+            pacman -S --noconfirm --needed \
+              mingw-w64-ucrt-x86_64-qt6-base \
+              mingw-w64-ucrt-x86_64-pyside6 \
+              mingw-w64-ucrt-x86_64-shiboken6
+          else
+            pacman -S --noconfirm --needed \
+              mingw-w64-ucrt-x86_64-qt5-base \
+              mingw-w64-ucrt-x86_64-pyside2 \
+              mingw-w64-ucrt-x86_64-shiboken2
+          fi
+
+      - name: Apply OpenComp patches onto Natron RB-2.6
+        run: |
+          python3 opencomp/scripts/apply_patches.py natron-src
+
+      - name: Download OpenColorIO configs
+        run: |
+          if [ ! -d "natron-src/OpenColorIO-Configs" ]; then
+            wget -q "https://github.com/NatronGitHub/OpenColorIO-Configs/archive/${OCIO_CONFIG_VERSION}.tar.gz" -O ocio.tar.gz
+            tar -xzf ocio.tar.gz
+            mv "OpenColorIO-Configs-${OCIO_CONFIG_VERSION}" natron-src/OpenColorIO-Configs
+            rm -f ocio.tar.gz
+          fi
+
+      - name: Configure CMake (Lightweight Portable)
+        run: |
+          QT6_FLAG="OFF"
+          if [ "${{ inputs.qt_version || '5' }}" = "6" ]; then
+            QT6_FLAG="ON"
+          fi
+          OCIO_DIR="$(cygpath -m "${PWD}/natron-src/OpenColorIO-Configs")"
+          cmake -S natron-src -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE="${{ inputs.build_type || 'Release' }}" \
+            -DNATRON_QT6="${QT6_FLAG}" \
+            -DNATRON_BUILD_TESTS=OFF \
+            -DNATRON_INSTALL_LAYOUT=PORTABLE \
+            -DNATRON_OCIO_CONFIGS_DIR="${OCIO_DIR}" \
+            -DNATRON_OCIO_CONFIGS="blender;natron;nuke-default"
+
+      - name: Build OpenComp
+        run: |
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Install portable tree & bundle runtime
+        run: |
+          rm -rf dist
+          cmake --install build --prefix dist
+          mkdir -p dist/bin dist/Plugins/PyPlugs
+
+          copy_deps() {
+            local target="$1"
+            [ -f "$target" ] || return 0
+            ntldd -R "$target" | awk 'tolower($0) ~ /ucrt64[\\\/]bin[\\\/]/ {print $3}' | sort -u | while read -r dll; do
+              winpath="$(cygpath -u "$dll" 2>/dev/null || true)"
+              if [ -f "$winpath" ]; then
+                cp -u "$winpath" dist/bin/
+              fi
+            done
+          }
+
+          for exe in dist/bin/*.exe; do
+            copy_deps "$exe"
+          done
+
+          QT_VER="${{ inputs.qt_version || '5' }}"
+          QT_PLUGINS="${MINGW_PREFIX}/share/qt${QT_VER}/plugins"
+          for sub in platforms styles imageformats; do
+            if [ -d "${QT_PLUGINS}/${sub}" ]; then
+              mkdir -p "dist/bin/${sub}"
+              cp -a "${QT_PLUGINS}/${sub}/." "dist/bin/${sub}/"
+              for qdll in "dist/bin/${sub}"/*.dll; do
+                copy_deps "$qdll"
+              done
+            fi
+          done
+
+          PYVER="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+          mkdir -p dist/lib
+          cp -a "${MINGW_PREFIX}/lib/python${PYVER}" "dist/lib/"
+          find "dist/lib/python${PYVER}" -type d -name "__pycache__" -exec rm -rf {} +
+          if [ "$QT_VER" = "6" ]; then
+            PYSIDE_MAJOR=6
+          else
+            PYSIDE_MAJOR=2
+          fi
+          for pkg in "PySide${PYSIDE_MAJOR}" "shiboken${PYSIDE_MAJOR}"; do
+            if [ -d "dist/lib/python${PYVER}/site-packages/${pkg}" ]; then
+              mv "dist/lib/python${PYVER}/site-packages/${pkg}" "dist/Plugins/"
+              find "dist/Plugins/${pkg}" -type f \( -name "*.pyd" -o -name "*.dll" \) | while read -r bin; do
+                copy_deps "$bin"
+              done
+            fi
+          done
+
+          # Bundle custom Studio TD modules & Stereo PyPlugs
+          if [ -d "opencomp/studio_pyplugs" ]; then
+            cp -a opencomp/studio_pyplugs/. dist/Plugins/PyPlugs/
+          fi
+
+          # Convenient offline-safe launcher
+          cat > dist/Start_OpenComp.bat <<'EOF'
+          @echo off
+          title OpenComp Launcher
+          set "NATRON_PLUGIN_PATH=%~dp0Plugins\PyPlugs"
+          cd /d "%~dp0bin"
+          "Natron.exe" --setting checkForUpdates=false %*
+          EOF
+
+          (cd dist && zip -9 -q -r ../OpenComp-Windows-x64-portable.zip .)
+
+      - name: Upload OpenComp portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenComp-Windows-x64-portable
+          path: OpenComp-Windows-x64-portable.zip
+          retention-days: 30
