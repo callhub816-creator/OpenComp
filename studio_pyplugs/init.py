@@ -1,4 +1,4 @@
-# Studio Compositor - Core Non-GUI Startup (Production Hardened)
+# OpenComp - Core Non-GUI Startup (Production Hardened)
 # Loaded by both GUI and headless CLI renderer.
 
 import NatronEngine
@@ -70,4 +70,4 @@ def studioOnProjectLoaded(target_app):
 _apply_production_settings()
 NatronEngine.natron.setOnProjectCreatedCallback("studioOnProjectCreated")
 NatronEngine.natron.setOnProjectLoadedCallback("studioOnProjectLoaded")
-print("Info: Studio Compositor core profile loaded (production-hardened, offline-safe).")
+print("Info: OpenComp core profile loaded (production-hardened, offline-safe).")
